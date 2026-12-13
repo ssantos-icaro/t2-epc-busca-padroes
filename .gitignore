@@ -1,0 +1,26 @@
+# LaTeX
+relatorio/*.aux
+relatorio/*.log
+relatorio/*.out
+relatorio/*.toc
+relatorio/relatorio.pdf
+
+# Python
+__pycache__/
+*.py[cod]
+
+# C
+*.exe
+*.o
+*.obj
+
+# Empacotamento
+*.zip
+
+# Arquivos locais / material de referencia (nao fazem parte do trabalho)
+relatorio_regressao_linear.pdf
+EPC-Exemplo de relatório estatística.pdf
+
+# Sistema
+Thumbs.db
+desktop.ini

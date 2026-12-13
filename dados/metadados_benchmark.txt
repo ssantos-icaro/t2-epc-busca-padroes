@@ -1,0 +1,21 @@
+EXPERIMENTO
+Tema: tamanho do texto x tempo de busca de padrao (Naive vs BMH)
+Arquivo de dados: dados\medicoes.csv
+Data e hora de execucao: 13/12/2026 10:20:22
+Compilador: GCC 16.2.0
+Data de compilacao: Dec 13 2026 10:20:17
+Sistema: Windows (MinGW-w64) / 64 bits
+Processador: AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD
+Numero de processadores logicos: 12
+Prioridade do processo: alta (HIGH_PRIORITY_CLASS)
+Padrao: hntydpvfzlennnbu (16 bytes)
+Repeticoes por nivel: 12
+Niveis de tamanho (MB): 2 4 6 8 10 12 14 16 18 20 22 24 26 28 30
+Semente do texto: 0x9E3779B97F4A7C15 (combinada com o tamanho)
+Semente do padrao: 0x0123456789ABCDEF
+Semente da ordem dos ensaios: 0x0C0FFEE123456789
+Ocorrencias plantadas: 2 (posicoes n/4 e 3n/4)
+Ordem dos ensaios: niveis intercalados; ordem aleatoria por passagem
+Ordem dos algoritmos: alternada (AB/BA) dentro de cada nivel
+Aquecimento: 1 execucao de cada algoritmo em cada nivel (nao cronometrada)
+Unidade de tempo: milissegundos (QPC no Windows)

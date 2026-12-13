@@ -1,0 +1,630 @@
+% ---------------------------------------------------------------------------
+% Relatorio T2 -- Estatistica e Probabilidade para Computacao
+% Icaro Rafael dos Santos Silva
+%
+% Compilacao (a partir desta pasta):
+%   pdflatex relatorio.tex
+%   pdflatex relatorio.tex
+%
+% As tabelas sao geradas por ../codigo/gerar_tabelas_latex.py a partir de
+% ../resultados/*.csv. Se os dados forem refeitos, rode analise.py e depois
+% gerar_tabelas_latex.py antes de compilar.
+% ---------------------------------------------------------------------------
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[brazilian]{babel}
+\usepackage{lmodern}
+\usepackage[a4paper,top=3cm,bottom=2cm,left=2.5cm,right=2.5cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{float}
+\usepackage[font=small,labelfont=bf,labelsep=colon,
+            justification=justified,singlelinecheck=false]{caption}
+\usepackage{indentfirst}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{
+  pdftitle={Correlacao e regressao linear entre o tamanho do texto e o tempo de busca de padroes em C},
+  pdfauthor={Icaro Rafael dos Santos Silva},
+  pdfsubject={Trabalho 2 -- Estatistica e Probabilidade para Computacao},
+}
+
+\setlength{\headheight}{15pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{UNIVASF}
+\fancyhead[R]{Estatística e Probabilidade para Computação}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\setlength{\parindent}{1.25cm}
+\setlength{\parskip}{0pt}
+\setlist{nosep,leftmargin=*}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  numbers=left, numberstyle=\tiny\color{gray}, numbersep=6pt,
+  breaklines=true, columns=fullflexible, keepspaces=true,
+  showstringspaces=false, frame=none, aboveskip=4pt, belowskip=4pt,
+  xleftmargin=16pt, language=C
+}
+
+% \input dentro de tabular quebra o \bottomrule nesta versao do LaTeX;
+% \@@input (primitivo) apenas le o arquivo, sem inserir tokens extras.
+\makeatletter
+\newcommand{\inputrows}[1]{\@@input#1 }
+\makeatother
+
+\begin{document}
+
+% ------------------------------------------------------------------- capa
+\begin{center}
+{\large\bfseries Universidade Federal do Vale do São Francisco -- UNIVASF}\\[2pt]
+{\large Colegiado de Engenharia da Computação}\\[2pt]
+{\large Estatística e Probabilidade para Computação}\\[2.2em]
+
+{\LARGE\bfseries Correlação e regressão linear entre o tamanho do texto
+e o tempo de busca de padrões em C}\\[0.7em]
+{\large Uma comparação entre os algoritmos Naive e Boyer--Moore--Horspool}\\[2.2em]
+
+Aluno: Ícaro Rafael dos Santos Silva\\
+Professor: Brauliro Gonçalves Leal\\[0.8em]
+Dezembro de 2026\\[0.6em]
+{\small Código-fonte, dados brutos e resultados:\\
+\url{https://github.com/ssantos-icaro/t2-epc-busca-padroes}}
+\end{center}
+
+\vspace{0.6em}
+
+\section*{Resumo}
+
+A busca de padrões em textos é uma operação central em editores, ferramentas
+de busca, análise de logs e bioinformática. A análise assintótica indica a
+ordem de crescimento dos algoritmos, mas não quantifica o custo por byte em uma
+implementação real. Este trabalho estuda, por meio de correlação e regressão
+linear, a relação entre o tamanho do texto e o tempo de busca de um padrão de
+16 caracteres em C, comparando o algoritmo de força bruta (Naive) com o
+Boyer--Moore--Horspool (BMH). Foram gerados textos aleatórios de 2 a 30~MB, com
+duas ocorrências plantadas do padrão, e realizaram-se 12 repetições em cada um
+dos 15 níveis, totalizando 360 medições cronometradas com o contador de alta
+resolução do Windows. Para reduzir o efeito de picos do sistema operacional,
+adotou-se a mediana das repetições e intercalaram-se os níveis em cada
+passagem. Os dados foram analisados em Python, com correlação de Pearson,
+regressão de mínimos quadrados ordinários, intervalos de confiança, testes $t$
+e $F$ e diagnóstico de resíduos. Os dois algoritmos apresentaram relação linear
+praticamente perfeita com o tamanho do texto ($R^2 = 0{,}999975$ para o Naive
+e $R^2 = 0{,}999971$ para o BMH), com inclinações de $1{,}004957$~ms/MB e
+$0{,}243247$~ms/MB, diferença estatisticamente significativa ($p < 0{,}001$),
+o que corresponde a vazões de aproximadamente 995~MB/s e 4.111~MB/s. Os
+resíduos não indicaram violação relevante das suposições do modelo e o teste de
+falta de ajuste não rejeitou a linearidade. Conclui-se que a regressão linear
+descreve e prevê adequadamente o tempo de busca na faixa investigada e que a
+escolha do algoritmo altera substancialmente o custo por unidade de dados.
+
+\vspace{0.4em}
+\noindent\textbf{Palavras-chave}: correlação; regressão linear; busca de
+padrões; Boyer--Moore--Horspool; desempenho.
+
+\clearpage
+
+% ---------------------------------------------------------------------------
+\section{Introdução}
+
+A busca de padrões em cadeias de caracteres é uma das operações mais
+recorrentes em sistemas computacionais. Editores de texto, ferramentas de
+busca, analisadores de logs, sistemas de detecção de intrusão e aplicações de
+bioinformática dependem de localizar ocorrências de um padrão em volumes
+crescentes de dados, e a eficiência dessa operação afeta diretamente a latência
+e a capacidade de processamento dessas aplicações.
+
+Formalmente, dado um texto $T$ de comprimento $n$ e um padrão $P$ de
+comprimento $m$, o problema consiste em determinar as posições em que $P$
+ocorre em $T$. A solução por força bruta, aqui denominada Naive, compara o
+padrão com cada um dos $n-m+1$ alinhamentos possíveis, com complexidade de pior
+caso $O(nm)$. O algoritmo de Boyer--Moore--Horspool (BMH) utiliza uma tabela de
+saltos construída a partir do padrão para descartar alinhamentos improdutivos,
+sendo especialmente eficiente em alfabetos grandes.
+
+A análise assintótica estabelece a ordem de crescimento, mas não informa o
+custo por byte em uma implementação concreta, que depende de constantes de
+implementação, da hierarquia de memória, do compilador, do comprimento do
+padrão e da distribuição dos dados. A modelagem empírica por correlação e
+regressão linear permite quantificar essa relação, estimar a taxa de
+crescimento do tempo e comparar alternativas algorítmicas com base em evidência
+estatística.
+
+O objetivo geral é verificar como o tempo de busca varia com o tamanho do
+texto e em que medida a escolha do algoritmo altera essa relação. A hipótese
+central é que, na faixa investigada, o tempo cresce linearmente com o tamanho
+do texto para ambos os algoritmos, porém com inclinação menor para o BMH, e que
+o modelo linear apresenta resíduos compatíveis com as suposições de
+normalidade, homocedasticidade e independência. Os objetivos específicos são:
+(i) gerar, por meio de um programa em C, séries de medições reprodutíveis para
+textos de 2 a 30~MB; (ii) estimar o coeficiente de correlação de Pearson e o
+modelo de regressão linear simples de cada algoritmo; (iii) verificar a
+adequação do modelo por meio da análise de resíduos; (iv) comparar
+estatisticamente as inclinações e estimar a vazão de cada algoritmo; e
+(v) discutir as implicações práticas, as limitações e a reprodutibilidade do
+experimento.
+
+O texto está organizado em três seções além desta introdução. A
+Seção~\ref{sec:desenvolvimento} apresenta a metodologia, os resultados e a
+discussão; a Seção~\ref{sec:conclusoes} traz as considerações finais; e a
+Seção~\ref{sec:software} descreve o software utilizado. Os apêndices reúnem os
+dados brutos e a memória de cálculo.
+
+% ---------------------------------------------------------------------------
+\section{Desenvolvimento}\label{sec:desenvolvimento}
+
+\subsection{Metodologia}
+
+Trata-se de um estudo quantitativo, experimental e explicativo. A variável
+independente ($X$) é o tamanho do texto, em megabytes (MB), e a variável
+dependente ($Y$) é o tempo de busca do padrão, em milissegundos (ms). Foram
+investigados 15 níveis de tamanho, de 2 a 30~MB, com passo de 2~MB. Em cada
+nível, cada algoritmo foi executado 12 vezes, totalizando 360 medições
+cronometradas ($15 \times 12 \times 2$). O delineamento é pareado: as duas
+buscas são realizadas sobre o mesmo conteúdo, o que controla diferenças de
+dados entre algoritmos.
+
+O experimento foi executado em um microcomputador com processador AMD Ryzen 5
+5500 (6 núcleos físicos, 12 processadores lógicos, frequência base de 3,6~GHz),
+15,9~GiB de memória RAM e Windows 11 Pro de 64 bits. O programa foi compilado
+com GCC 16.2.0 (MinGW-w64), com as opções \texttt{-O2 -std=c11}, e executado
+com prioridade alta (\texttt{HIGH\_PRIORITY\_CLASS}).
+
+O texto de cada nível é gerado por um gerador xorshift64* com semente fixa
+combinada com o tamanho, sobre um alfabeto de 26 letras minúsculas. O padrão
+tem 16 bytes (\texttt{hntydpvfzlennnbu}), gerado por semente própria, e é
+inserido em duas posições predeterminadas do texto (a um quarto e a três
+quartos do comprimento). As sementes fixas tornam os dados reproduzíveis. Para
+cada medição, o programa grava o tamanho em bytes, o tamanho em MB, a repetição,
+o algoritmo, o tempo em milissegundos e o número de ocorrências encontradas. Um
+arquivo de metadados registra data, compilador, processador, sementes e ordem
+dos ensaios, de modo que o experimento possa ser auditado e repetido.
+
+Antes das medições, executou-se uma passagem de aquecimento não cronometrada de
+cada algoritmo em cada nível, para estabilizar caches e a frequência do
+processador. Em seguida, as 12 repetições foram realizadas em passagens sobre os
+15 níveis, com a ordem dos níveis embaralhada em cada passagem e a ordem dos
+dois algoritmos alternada dentro de cada nível. Essa alternância reduz o viés de
+cache e de deriva térmica, e a intercalação dos níveis reduz o efeito de picos
+lentos do sistema operacional. O tempo de cada busca foi medido com o contador
+de alta resolução do Windows (\emph{QueryPerformanceCounter}), incluindo a
+construção da tabela de saltos do BMH. O resultado das buscas foi acumulado em
+uma variável global volátil, para impedir que o compilador eliminasse o laço por
+não haver uso do resultado. Em todos os 360 ensaios, os dois algoritmos
+encontraram exatamente as duas ocorrências plantadas.
+
+Em um estudo-piloto, a média das repetições mostrou-se sensível a picos
+isolados do sistema operacional. No nível de 10~MB, por exemplo, o tempo médio
+do Naive foi $10{,}613$~ms, enquanto a mediana foi $9{,}997$~ms e o valor
+máximo atingiu $17{,}501$~ms. Por esse motivo, adotou-se a mediana das 12
+repetições como estimativa de tendência central de cada nível para o ajuste da
+regressão; os 360 valores brutos são apresentados no Apêndice~A e utilizados nas
+análises de variabilidade e de falta de ajuste.
+
+Para cada algoritmo, ajustou-se o modelo de regressão linear simples aos 15
+pares (tamanho em MB, mediana do tempo em ms). A correlação de Pearson é dada
+por
+\begin{equation}
+r = \frac{S_{xy}}{\sqrt{S_{xx}\,S_{yy}}},
+\label{eq:pearson}
+\end{equation}
+em que $S_{xx} = \sum_i (x_i - \bar{x})^2$, $S_{yy} = \sum_i (y_i - \bar{y})^2$
+e $S_{xy} = \sum_i (x_i - \bar{x})(y_i - \bar{y})$, e o coeficiente de
+determinação é $R^2 = r^2$. Os estimadores de mínimos quadrados ordinários são
+\begin{equation}
+b_1 = \frac{S_{xy}}{S_{xx}}, \qquad b_0 = \bar{y} - b_1\bar{x},
+\label{eq:mqo}
+\end{equation}
+com resíduos $e_i = y_i - \hat{y}_i$ e variância residual estimada por
+$s^2 = \sum_i e_i^2/(n-2)$. A inferência sobre a inclinação usa
+\begin{equation}
+\mathrm{EP}(b_1) = \frac{s}{\sqrt{S_{xx}}}, \qquad t = \frac{b_1}{\mathrm{EP}(b_1)},
+\label{eq:ep}
+\end{equation}
+com $n-2$ graus de liberdade, e o intervalo de confiança de 95\% é
+$b_1 \pm t_{0{,}025;\,n-2}\,\mathrm{EP}(b_1)$. A normalidade dos resíduos foi
+avaliada pelo teste de Shapiro--Wilk; a homocedasticidade, pelo teste de
+Breusch--Pagan; a independência, pela estatística de Durbin--Watson; a
+linearidade, por um teste de curvatura (inclusão de $x^2$) e por uma análise de
+falta de ajuste que utiliza as 12 repetições como erro puro. A influência de
+pontos extremos foi verificada por alavancagem, distância de Cook, DFFITS e
+reajustes \emph{leave-one-out}. As inclinações dos dois algoritmos foram
+comparadas por um teste $t$ de Welch, com graus de liberdade aproximados por
+Satterthwaite. O nível de significância adotado foi $\alpha = 0{,}05$, e a
+vazão de cada algoritmo foi estimada pelo inverso da inclinação.
+
+\subsection{Resultados e discussão}
+
+A Tabela~\ref{tab:descritivas} apresenta, para cada nível e algoritmo, a
+mediana, a média, o desvio-padrão e o coeficiente de variação (CV) das 12
+repetições. Os tempos medianos variam de $2{,}006$~ms (Naive, 2~MB) a
+$30{,}086$~ms (Naive, 30~MB) e de $0{,}492$~ms (BMH, 2~MB) a $7{,}289$~ms
+(BMH, 30~MB). O crescimento é monotônico e visualmente linear.
+
+\begin{table}[H]
+\centering
+\caption{Estatísticas descritivas dos tempos de busca (ms).}
+\label{tab:descritivas}
+\small
+\begin{tabular}{@{}rrrrrrrrr@{}}
+\toprule
+ & \multicolumn{4}{c}{Naive} & \multicolumn{4}{c}{BMH} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+MB & mediana & média & desvio & CV (\%) & mediana & média & desvio & CV (\%)\\
+\midrule
+\inputrows{tabelas/descritivas.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+O coeficiente de variação mediano foi de $3{,}59\%$ para o Naive e $1{,}14\%$
+para o BMH. O Naive apresentou picos mais pronunciados, com coeficiente de
+variação máximo de $20{,}46\%$, enquanto o BMH permaneceu abaixo de $2{,}20\%$.
+Esses picos justificam o uso da mediana: eles deslocam a média, mas afetam
+pouco a mediana.
+
+Para ambos os algoritmos, a correlação de Pearson entre o tamanho do texto e o
+tempo de busca foi positiva e praticamente unitária: $r = 0{,}999988$ para o
+Naive e $r = 0{,}999985$ para o BMH. O coeficiente de determinação foi
+$R^2 = 0{,}999975$ e $R^2 = 0{,}999971$, respectivamente, o que indica que mais
+de 99,997\% da variabilidade dos tempos medianos é explicada linearmente pelo
+tamanho do texto. A correlação de Spearman foi igual a 1,000 nos dois casos,
+confirmando a monotonicidade perfeita entre as variáveis. A significância foi
+testada pela estatística $t$ associada à inclinação, com $p < 0{,}001$ para
+ambos os algoritmos.
+
+As equações estimadas foram
+\begin{equation}
+\hat{y}_{\text{Naive}} = -0{,}034490 + 1{,}004957\,x
+\qquad\text{e}\qquad
+\hat{y}_{\text{BMH}} = 0{,}010148 + 0{,}243247\,x,
+\label{eq:ajustadas}
+\end{equation}
+em que $x$ é o tamanho do texto em MB e $\hat{y}$ é o tempo previsto em ms. A
+Tabela~\ref{tab:coeficientes} apresenta as estimativas dos coeficientes e a
+Tabela~\ref{tab:ajuste}, as medidas de qualidade do ajuste.
+
+\begin{table}[H]
+\centering
+\caption{Estimativas dos coeficientes da regressão linear.}
+\label{tab:coeficientes}
+\small
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Algoritmo & Coeficiente & Estimativa & Erro-padrão & IC 95\% & $t$ & $p$\\
+\midrule
+\inputrows{tabelas/coeficientes.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Qualidade do ajuste e teste global da regressão.}
+\label{tab:ajuste}
+\small
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+Algoritmo & $r$ & $R^2$ & $R^2_{\text{aj}}$ & $s$ (ms) & MAPE (\%) & $F$ & $p$\\
+\midrule
+\inputrows{tabelas/ajuste.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+O intercepto do Naive foi $-0{,}0345$~ms ($p = 0{,}195$) e o do BMH foi
+$0{,}0101$~ms ($p = 0{,}151$); ambos são estatisticamente iguais a zero ao
+nível de 5\%, o que é coerente com a ausência de custo fixo relevante na faixa
+medida. A inclinação do Naive foi $1{,}004957$~ms/MB, com intervalo de
+confiança de 95\% $[1{,}001956;\, 1{,}007958]$, e a do BMH foi
+$0{,}243247$~ms/MB, com intervalo $[0{,}242457;\, 0{,}244037]$. Como os
+intervalos não se sobrepõem, já se antecipa que as inclinações diferem
+significativamente. O erro-padrão residual foi $0{,}0465$~ms para o Naive e
+$0{,}0122$~ms para o BMH, e o erro percentual absoluto médio (MAPE) foi de
+$0{,}330\%$ e $0{,}362\%$, indicando elevada precisão preditiva. Em ambos os
+casos, o teste $F$ rejeita a hipótese de inclinação nula ($p < 0{,}001$). A
+Figura~\ref{fig:dispersao} mostra a dispersão das medianas e as retas
+ajustadas, que praticamente coincidem com os pontos.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.78\textwidth]{../figuras/fig1_dispersao_regressao.png}
+\caption{Dispersão das medianas e retas de regressão ajustadas para os
+algoritmos Naive e BMH.}
+\label{fig:dispersao}
+\end{figure}
+
+A partir das inclinações, estimam-se as vazões de processamento: cerca de
+995~MB/s para o Naive e 4.111~MB/s para o BMH. Para um texto de 20~MB, tamanho
+interno à faixa experimental, o modelo prevê $20{,}0647$~ms para o Naive
+(IC 95\% para a média $[20{,}0361;\, 20{,}0932]$, intervalo de previsão
+individual $[19{,}9602;\, 20{,}1691]$) e $4{,}8751$~ms para o BMH
+(IC 95\% $[4{,}8676;\, 4{,}8826]$, previsão individual
+$[4{,}8476;\, 4{,}9026]$). A amplitude pequena dos intervalos reflete tanto a
+baixa variabilidade experimental quanto a boa qualidade do ajuste. Essas
+previsões são válidas para a faixa de 2 a 30~MB e para as condições específicas
+do experimento; extrapolações para outros tamanhos, hardwares ou padrões devem
+ser feitas com cautela.
+
+A Tabela~\ref{tab:diagnosticos} reúne os resultados dos testes de diagnóstico.
+Para o Naive, o teste de Shapiro--Wilk apresentou $p = 0{,}248$; para o BMH,
+$p = 0{,}093$. Em ambos os casos, não se rejeita a normalidade dos resíduos ao
+nível de 5\%. O teste de Breusch--Pagan não indicou heterocedasticidade
+($p = 0{,}189$ e $p = 0{,}730$) e o teste de curvatura não foi significativo
+($p = 0{,}419$ e $p = 0{,}877$). A análise de falta de ajuste, que utiliza as
+12 repetições como erro puro, também não rejeitou a linearidade
+($p = 0{,}441$ e $p = 0{,}159$).
+
+\begin{table}[H]
+\centering
+\caption{Diagnóstico do modelo de regressão.}
+\label{tab:diagnosticos}
+\footnotesize
+\begin{tabular}{@{}lrrrrrrrr@{}}
+\toprule
+Algoritmo & Shapiro & Breusch-- & Durbin-- & Curvatura & Falta de & Cook & DFFITS &
+LOO\\
+ & $p$ & Pagan $p$ & Watson & $p$ & ajuste $p$ & máx. & máx. & $b_1$ (\%)\\
+\midrule
+\inputrows{tabelas/diagnosticos.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+O Durbin--Watson foi $2{,}151$ para o Naive e $2{,}567$ para o BMH. Valores
+próximos de 2 indicam ausência de autocorrelação; o valor do BMH é ligeiramente
+superior a 2, mas não há evidência de autocorrelação forte. A distância de Cook
+máxima foi $0{,}381$ e $0{,}512$, acima do limite convencional $4/n = 0{,}267$
+em razão, sobretudo, da alavancagem dos pontos extremos da faixa experimental.
+Entretanto, o DFFITS máximo ($0{,}873$ e $1{,}012$) e, principalmente, a
+análise \emph{leave-one-out} mostram que a remoção de qualquer ponto altera a
+inclinação em no máximo $0{,}082\%$ (Naive) e $0{,}126\%$ (BMH). Portanto, não
+há ponto individualmente capaz de mudar as conclusões do estudo. A
+Figura~\ref{fig:residuos} apresenta os gráficos de resíduos versus valores
+ajustados e os gráficos de probabilidade normal; não se observa padrão
+sistemático de curvatura ou de dispersão crescente, e os pontos acompanham
+razoavelmente a linha de referência.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{../figuras/fig2_diagnosticos_residuos.png}
+\caption{Diagnóstico dos resíduos: resíduos versus valores ajustados e
+gráficos Q--Q normal para Naive e BMH.}
+\label{fig:residuos}
+\end{figure}
+
+A diferença entre as inclinações foi $0{,}761710$~ms/MB, com intervalo de
+confiança de 95\% $[0{,}758644;\, 0{,}764775]$. O teste $t$ de Welch resultou
+em $t = 530{,}28$, com aproximadamente 14,79 graus de liberdade e
+$p < 0{,}001$, rejeitando a hipótese de igualdade entre as inclinações. A razão
+entre as inclinações foi $4{,}131$: o tempo do Naive cresce cerca de 4,13 vezes
+mais rápido que o do BMH por megabyte adicional, o que equivale a um custo
+cerca de $75{,}8\%$ menor para o BMH.
+
+O ganho observado é expressivo, mas menor que a razão de 16 entre o número de
+alinhamentos examinados pelo Naive e pelo BMH. Isso ocorre porque o Naive, em
+texto aleatório, compara poucos caracteres por alinhamento: a primeira
+comparação falha com probabilidade $25/26$, de modo que o custo médio por
+posição é próximo de uma comparação. O BMH, por sua vez, realiza menos
+alinhamentos, mas cada um envolve consulta à tabela de saltos, acesso à última
+posição da janela e maior pressão sobre a memória. Além disso, a construção da
+tabela de saltos está incluída no tempo medido. O resultado é um ganho de
+aproximadamente 4,1 vezes, e não de 16 vezes.
+
+De modo geral, os resultados confirmam as hipóteses do estudo: o tempo de busca
+cresce linearmente com o tamanho do texto na faixa de 2 a 30~MB, o modelo
+linear é adequado e o BMH apresenta inclinação significativamente menor que o
+Naive. A inclinação pode ser interpretada como o custo marginal de processar um
+megabyte adicional: cerca de $1{,}005$~ms/MB para o Naive e $0{,}243$~ms/MB
+para o BMH. Em um cenário hipotético de 1~GB (1.024~MB), a extrapolação ingênua
+do modelo indicaria aproximadamente $1{,}03$~s para o Naive e $0{,}25$~s para o
+BMH, mas essa estimativa está fora da faixa observada e deve ser vista apenas
+como ilustração. A significância estatística deve ser interpretada em conjunto
+com o tamanho do efeito: os valores-$p$ extremamente pequenos decorrem, em
+parte, da baixa variabilidade experimental e do grande número de graus de
+liberdade do erro puro, e o aspecto mais relevante é quantificar a diferença de
+aproximadamente $0{,}762$~ms/MB, ou um fator de $4{,}13$ entre as inclinações.
+
+O estudo possui limitações. Foi utilizada uma única máquina, um único compilador
+e uma única configuração de compilação; os resultados quantitativos podem
+variar em outras arquiteturas. O texto é aleatório sobre um alfabeto de 26
+letras, com um padrão de 16 caracteres e duas ocorrências plantadas; padrões
+repetitivos, textos com estrutura linguística ou alfabetos menores podem alterar
+o desempenho relativo. Não foram avaliados casos de pior caso adversariais,
+implementações vetorizadas ou funções de biblioteca. O tempo foi medido como
+tempo de parede, sem contadores de cache, de ciclos ou de energia. Por fim, a
+extrapolação para tamanhos fora da faixa investigada não é garantida pelo
+modelo linear, embora a análise de resíduos não tenha indicado curvatura
+relevante dentro da faixa. A despeito dessas limitações, o delineamento controla
+os principais fatores de confusão: o mesmo texto é usado para os dois
+algoritmos, a ordem dos ensaios é alternada, os níveis são intercalados, há
+aquecimento e a contagem de ocorrências é verificada.
+
+% ---------------------------------------------------------------------------
+\section{Considerações finais}\label{sec:conclusoes}
+
+Este trabalho investigou a relação entre o tamanho do texto e o tempo de busca
+de um padrão de 16 caracteres em C, comparando os algoritmos Naive e
+Boyer--Moore--Horspool. Os objetivos propostos foram alcançados: os dados foram
+gerados de forma reprodutível, a correlação e a regressão foram estimadas, as
+suposições do modelo foram diagnosticadas e as inclinações foram comparadas
+estatisticamente.
+
+Os resultados mostram que ambos os algoritmos apresentam relação linear
+praticamente perfeita com o tamanho do texto, com $R^2 = 0{,}999975$ para o
+Naive e $R^2 = 0{,}999971$ para o BMH. As inclinações estimadas foram
+$1{,}004957$~ms/MB e $0{,}243247$~ms/MB, o que corresponde a vazões de
+aproximadamente 995~MB/s e 4.111~MB/s. O BMH foi cerca de 4,13 vezes mais rápido
+por megabyte no cenário estudado. Os testes de Shapiro--Wilk, Breusch--Pagan,
+Durbin--Watson, curvatura e falta de ajuste não indicaram violações relevantes
+das suposições do modelo, e a análise de influência mostrou que nenhum ponto
+individual altera de forma substancial a inclinação estimada. Assim, o modelo
+linear mostrou-se adequado para descrever e prever o tempo de busca na faixa de
+2 a 30~MB, nas condições experimentais adotadas.
+
+A contribuição do trabalho para a engenharia está em evidenciar que a análise
+assintótica, embora necessária, não é suficiente para quantificar o desempenho
+real: a constante de proporcionalidade e o comportamento da memória podem
+reduzir o ganho teórico. O estudo oferece, ainda, um fluxo reproduzível de
+geração de dados em C, análise estatística em Python e documentação dos
+resultados, que pode ser reutilizado em outros experimentos de desempenho.
+
+Como trabalhos futuros, sugere-se variar o comprimento do padrão e o tamanho do
+alfabeto, incluir padrões repetitivos e casos de pior caso, comparar outras
+estratégias (KMP, Rabin--Karp, funções de biblioteca e implementações
+vetorizadas), repetir o experimento em diferentes arquiteturas e coletar
+métricas de cache, ciclos e consumo de energia. Sugere-se, também, investigar
+modelos segmentados ou não lineares para faixas que atravessem mudanças bruscas
+de nível de memória cache.
+
+% ---------------------------------------------------------------------------
+\clearpage
+\section{Software}\label{sec:software}
+
+O experimento é composto por dois programas: \texttt{bench\_busca.c}, que gera
+os textos, executa as buscas, cronometra as repetições e grava os dados brutos e
+os metadados; e \texttt{analise.py}, que lê o arquivo de medições, calcula as
+estatísticas descritivas, ajusta os modelos, executa os testes de diagnóstico e
+gera as figuras e as tabelas deste relatório. O código-fonte completo, os dados
+brutos e os resultados estão disponíveis em
+\url{https://github.com/ssantos-icaro/t2-epc-busca-padroes}.
+
+O programa em C foi compilado com as opções \texttt{-O2 -std=c11} e a linha de
+comando a seguir. A listagem reproduz as funções de busca Naive e BMH, que
+concentram a lógica do experimento.
+
+\begin{quote}
+\ttfamily\small
+gcc -O2 -std=c11 -Wall -Wextra -o bench\_busca.exe bench\_busca.c
+\end{quote}
+
+\lstinputlisting[firstline=125, lastline=179, firstnumber=125,
+                 caption={Funções de busca Naive e Boyer--Moore--Horspool.}]
+                {../codigo/bench_busca.c}
+
+O script \texttt{analise.py} implementa o ajuste por mínimos quadrados e os
+testes utilizados. A listagem reproduz o núcleo do ajuste; as demais funções
+(diagnósticos, falta de ajuste, previsão e comparação de inclinações) seguem a
+mesma estrutura e estão no repositório.
+
+\lstinputlisting[firstline=76, lastline=115, firstnumber=76,
+                 caption={Ajuste por mínimos quadrados, erros-padrão, intervalos
+                 de confiança e teste $F$.}]
+                {../codigo/analise.py}
+
+\clearpage
+\section*{Apêndice A -- Dados brutos completos}
+
+As Tabelas~\ref{tab:brutos1} e~\ref{tab:brutos2} apresentam os 360 tempos medidos (180 por algoritmo),
+em milissegundos, organizados por tamanho e repetição e dispostos em duas
+metades para compactar a apresentação. Em todos os ensaios foram encontradas
+duas ocorrências do padrão. O arquivo \texttt{dados/medicoes.csv} contém os
+mesmos valores na ordem cronológica de execução, junto com o número de bytes e a
+contagem de ocorrências.
+
+\begin{table}[H]
+\centering
+\caption{Dados brutos dos tempos de busca (ms) -- parte 1 de 2.}
+\label{tab:brutos1}
+\footnotesize
+\begin{tabular}{@{}rrrrrrrr@{}}
+\toprule
+MB & rep. & Naive & BMH & MB & rep. & Naive & BMH\\
+\midrule
+\inputrows{tabelas/brutos_a.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Dados brutos dos tempos de busca (ms) -- parte 2 de 2.}
+\label{tab:brutos2}
+\footnotesize
+\begin{tabular}{@{}rrrrrrrr@{}}
+\toprule
+MB & rep. & Naive & BMH & MB & rep. & Naive & BMH\\
+\midrule
+\inputrows{tabelas/brutos_b.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\clearpage
+\section*{Apêndice B -- Memória de cálculo}
+
+Este apêndice reúne os somatórios, as substituições nas fórmulas e os valores
+ponto a ponto que permitem auditar os coeficientes apresentados na
+Seção~\ref{sec:desenvolvimento}. A Tabela~\ref{tab:somas} apresenta os
+somatórios e os coeficientes de cada ajuste.
+
+\begin{table}[H]
+\centering
+\caption{Somatórios e coeficientes do ajuste.}
+\label{tab:somas}
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Estatística & Naive & BMH\\
+\midrule
+\inputrows{tabelas/somas.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+Para o Naive, a inclinação é obtida por
+$b_1 = 1.125{,}5519 / 1.120{,}0000 = 1{,}004957$ e o intercepto por
+$b_0 = 16{,}044823 - 1{,}004957 \times 16 = -0{,}034490$. Para o BMH,
+$b_1 = 272{,}4369 / 1.120{,}0000 = 0{,}243247$ e
+$b_0 = 3{,}902103 - 0{,}243247 \times 16 = 0{,}010148$. O coeficiente de
+determinação do Naive é $R^2 = (0{,}99998758)^2 = 0{,}99997516$, e o do BMH é
+$R^2 = (0{,}99998531)^2 = 0{,}99997062$. A soma de quadrados residual do Naive
+é $SSE = 0{,}028095$, o que resulta em $s = \sqrt{0{,}028095/13} = 0{,}046488$
+ms; para o BMH, $SSE = 0{,}001947$ e $s = 0{,}012239$ ms.
+
+A alavancagem foi calculada por $h_i = 1/n + (x_i-\bar{x})^2/S_{xx}$ e a
+distância de Cook por $D_i = [e_i^2/(2s^2)]\, h_i/(1-h_i)^2$. As
+Tabelas~\ref{tab:memnaive} e~\ref{tab:membmh} trazem os valores ponto a ponto.
+
+\begin{table}[H]
+\centering
+\caption{Memória de cálculo ponto a ponto: Naive.}
+\label{tab:memnaive}
+\footnotesize
+\begin{tabular}{@{}rrrrrrrrr@{}}
+\toprule
+$x$ (MB) & $y$ (ms) & $x^2$ & $xy$ & $\hat{y}$ (ms) & $e$ (ms) & $e^2$ & $h$ &
+$D$ de Cook\\
+\midrule
+\inputrows{tabelas/memoria_naive.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Memória de cálculo ponto a ponto: BMH.}
+\label{tab:membmh}
+\footnotesize
+\begin{tabular}{@{}rrrrrrrrr@{}}
+\toprule
+$x$ (MB) & $y$ (ms) & $x^2$ & $xy$ & $\hat{y}$ (ms) & $e$ (ms) & $e^2$ & $h$ &
+$D$ de Cook\\
+\midrule
+\inputrows{tabelas/memoria_bmh.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}
