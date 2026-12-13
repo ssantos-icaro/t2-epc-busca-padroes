@@ -10,6 +10,7 @@ O trabalho compara os algoritmos de busca de padrões **Naive** e
 **Boyer–Moore–Horspool (BMH)** em textos de 2 a 30 MB e modela, por correlação
 e regressão linear, a relação entre o tamanho do texto e o tempo de busca.
 
+**Repositório:** <https://github.com/ssantos-icaro/t2-epc-busca-padroes>  
 **Relatório final (PDF):** [`relatorio/T2_Icaro_Rafael_EPC.pdf`](relatorio/T2_Icaro_Rafael_EPC.pdf)
 
 ## Estrutura
